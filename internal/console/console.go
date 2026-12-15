@@ -14,17 +14,17 @@ import (
 )
 
 type Streams struct {
-	In         io.Reader
-	Out, Err   io.Writer
-	TTY, Color bool
-	ReadSecret func() (string, error)
+	In                    io.Reader
+	Out, Err              io.Writer
+	TTY, Color, TrueColor bool
+	ReadSecret            func() (string, error)
 }
 
 func Standard() Streams {
 	tty := term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd()))
-	_, plain := os.LookupEnv("NO_COLOR")
 	return Streams{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, TTY: tty,
-		Color: tty && !plain && os.Getenv("TERM") != "dumb",
+		TrueColor: os.Getenv("WT_SESSION") != "" || os.Getenv("COLORTERM") == "truecolor" || os.Getenv("COLORTERM") == "24bit",
+		Color:     tty,
 		ReadSecret: func() (string, error) {
 			if !tty {
 				return "", errors.New("login needs an interactive terminal")
@@ -34,13 +34,6 @@ func Standard() Streams {
 			return strings.TrimSpace(string(b)), err
 		},
 	}
-}
-
-func (s Streams) Paint(code, msg string) string {
-	if !s.Color {
-		return msg
-	}
-	return "\x1b[38;5;" + code + "m" + msg + "\x1b[0m"
 }
 
 // Keep terminal control sequences in remote content from affecting the console.

@@ -1,5 +1,7 @@
 # x_notion
 
+Interactive sessions use the X_mail Dark+ palette by default, including when the host sets `NO_COLOR=1`. Run `x_notion --no-color` to disable styling. Redirected output, pipelines and JSON stay free of theme codes.
+
 Search shared pages, read Notion-flavored Markdown, and make precise edits from a single prompt. Works in PowerShell and other terminals. No full-screen interface or local database.
 
 ## Try it offline

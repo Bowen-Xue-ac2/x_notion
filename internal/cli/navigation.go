@@ -112,7 +112,9 @@ func (a *App) list(ctx context.Context, cursor string, opt options) error {
 }
 
 func (a *App) renderList(v view, items []api.Item) {
-	if v.browse {
+	if a.Color {
+		a.listHeader(v, items)
+	} else if v.browse {
 		label := "Library"
 		if v.page == "" {
 			label = "★ Favorites"
@@ -130,7 +132,11 @@ func (a *App) renderList(v view, items []api.Item) {
 				suffix = "group"
 			}
 		}
-		fmt.Fprintf(a.Out, "  %s  %s  %s\n", a.Paint("221", fmt.Sprintf("%2d", i+1)), a.Paint("117", titleOf(item)), a.Paint("147", suffix))
+		if a.Color {
+			a.coloredRow(i, item, suffix)
+		} else {
+			fmt.Fprintf(a.Out, "  %2d  %s  %s\n", i+1, titleOf(item), suffix)
+		}
 	}
 	if len(items) == 0 {
 		switch {
@@ -146,9 +152,9 @@ func (a *App) renderList(v view, items []api.Item) {
 	}
 	if a.TTY && v.browse && len(a.path) > 0 {
 		if a.path[len(a.path)-1].Container {
-			fmt.Fprintln(a.Out, "  cd NUMBER · cd ..")
+			fmt.Fprintln(a.Out, "  "+a.shortcuts("cd NUMBER", "enter", "cd ..", "go up"))
 		} else {
-			fmt.Fprintln(a.Out, a.Paint("114", "  cat to read · vim to edit · cd .. to go up"))
+			fmt.Fprintln(a.Out, "  "+a.shortcuts("cat", "to read", "vim", "to edit", "cd ..", "to go up"))
 		}
 	}
 }

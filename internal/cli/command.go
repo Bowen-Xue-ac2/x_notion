@@ -66,12 +66,17 @@ func (a *App) service() (*api.Client, error) {
 
 func (a *App) command() *cobra.Command {
 	opt := options{demo: a.demo}
-	root := &cobra.Command{Use: "x_notion", Short: "Find pages and edit Notion Markdown", Version: "0.3.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_notion", Short: "Find pages and edit Notion Markdown", Version: "0.3.1", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
+	var plain bool
+	root.PersistentFlags().BoolVar(&plain, "no-color", false, "disable the interactive theme for this session")
 	root.PersistentFlags().BoolVar(&opt.demo, "demo", a.demo, "use an isolated in-memory example")
 	root.PersistentFlags().BoolVar(&opt.json, "json", false, "return structured data for reads and edits")
 	root.PersistentFlags().BoolVar(&opt.fresh, "fresh", false, "bypass the session read cache")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
+		if plain {
+			a.Color = false
+		}
 		if a.loop && opt.demo != a.demo {
 			return errors.New("restart x_notion to change demo mode")
 		}
@@ -199,7 +204,7 @@ func (a *App) display(ctx context.Context, v view, opt options) error {
 			return json.NewEncoder(a.Out).Encode(page)
 		}
 		if page.Incomplete() {
-			fmt.Fprintln(a.Err, "Incomplete page · editing disabled")
+			fmt.Fprintln(a.Err, a.Paint(console.Coral, "Incomplete page · editing disabled"))
 		}
 		body := page.Markdown
 		if a.TTY || a.loop {
@@ -208,7 +213,7 @@ func (a *App) display(ctx context.Context, v view, opt options) error {
 				body += "\n"
 			}
 		}
-		_, err = fmt.Fprint(a.Out, body)
+		_, err = fmt.Fprint(a.Out, a.markdown(body))
 		return err
 	}
 	var res api.Results
@@ -233,7 +238,7 @@ func (a *App) display(ctx context.Context, v view, opt options) error {
 	a.renderList(v, res.Items)
 	if res.Next != "" {
 		if a.loop {
-			fmt.Fprintln(a.Err, "More pages · next")
+			fmt.Fprintln(a.Err, a.Paint(console.Soft, "More pages · ")+a.Strong(console.Amber, "next"))
 		} else {
 			fmt.Fprintln(a.Err, "--cursor", console.Safe(res.Next))
 		}
@@ -249,8 +254,7 @@ func (a *App) repl(ctx context.Context, root *cobra.Command) error {
 		prefix += " / demo"
 	}
 	if a.TTY {
-		fmt.Fprintf(a.Out, "%s  %s  %s\n", a.Paint("81", prefix), a.Paint("147", "Markdown v2"), a.Paint("221", "Tab · ↑↓ · help · exit"))
-		fmt.Fprintln(a.Out, "  1 open    cd 1 enter    ls    cat    vim    cd ..    pwd    home    help")
+		a.welcome(prefix)
 		if _, err := a.service(); err != nil {
 			fmt.Fprintln(a.Out, a.Paint("221", "★ Favorites  /  sign in to get started"))
 			fmt.Fprintln(a.Out, "  login   ·   https://www.notion.so/my-integrations")
