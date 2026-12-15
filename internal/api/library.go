@@ -8,29 +8,6 @@ import (
 	"time"
 )
 
-// The search API can include both a page and its descendants. Show the
-// highest accessible entry in each batch, including individually shared pages.
-func (c *Client) Library(ctx context.Context, cursor string, fresh bool) (Results, error) {
-	batch, err := c.Search(ctx, "", cursor, 100, fresh)
-	if err != nil {
-		return Results{}, err
-	}
-	visible := map[string]bool{}
-	for _, item := range batch.Items {
-		if id, err := PageID(item.ID); err == nil {
-			visible[id] = true
-		}
-	}
-	result := Results{Next: batch.Next, Items: make([]Item, 0, len(batch.Items))}
-	for _, item := range batch.Items {
-		parent, _ := PageID(item.ParentID)
-		if !visible[parent] {
-			result.Items = append(result.Items, item)
-		}
-	}
-	return result, nil
-}
-
 type block struct {
 	ID, Type    string
 	HasChildren bool `json:"has_children"`

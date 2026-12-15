@@ -29,7 +29,10 @@ Tab completes commands and search result numbers. Up and Down recall input in th
 
 ## Navigate the library
 
-The interactive prompt starts at `Library /`. Only shared pages are visible. The library uses [title search](https://developers.notion.com/reference/post-search) and groups descendants under visible parents within each batch. A page shared separately or returned in a different batch may also appear as an entry point.
+The prompt starts at `★ Favorites /` in sidebar order. The root never falls back to search results. Use `search TITLE` for other shared pages. To open a favorite, the REST connection still needs access to that page.
+
+- For live favorites, set `NOTION_MCP_ACCESS_TOKEN` to a separate [Notion MCP](https://developers.notion.com/guides/mcp/build-mcp-client) access token for the same workspace. Only this token is sent to the MCP endpoint. `refresh` bypasses the 20-second session cache.
+- Without that token, pipe a complete [notion-list-pages](https://developers.notion.com/guides/mcp/tools-search-reference) result for `source=favorites` to `x_notion import-favorites`. Example input is `{"results":[{"title":"Plan","url":"https://www.notion.so/00000000000000000000000000000001"}]}`. The ordered titles and page IDs are stored unencrypted under your user cache directory, scoped to your REST credential. Reimport after changing favorites or rotating that credential. `refresh` rereads the saved copy.
 
 | Input at the prompt | Result |
 | --- | --- |
@@ -40,7 +43,7 @@ The interactive prompt starts at `Library /`. Only shared pages are visible. The
 | `pwd` | Print the current path in this session. |
 | `cd ..` or `..` | Move up a level. |
 | `cd -` | Switch back to the previous location. |
-| `library`, `home` or `/` | Return to the library. |
+| `library`, `home`, `fav` or `/` | Return to Favorites. |
 | `cat` or `read` | Read the current note. Add a number to preview a listed note. |
 | `vim` or `vim 2` | Edit the current or numbered note in Vim. |
 
@@ -73,7 +76,7 @@ x_notion edit PAGE_ID "Review draft" "Review brief" --apply
 - `edit [PAGE]` opens a temporary UTF-8 file in `VISUAL`, `EDITOR` or Vim. Use `vim` to bypass those overrides. Use a blocking editor such as `code --wait`. Save and close the editor, review the changed range, then confirm. The temporary file is removed on normal return.
 - `edit PAGE OLD NEW` previews a unique replacement. Add `--apply` to submit. Incomplete pages, ambiguous matches and whole-page erasure are refused. Before writing, the client rereads the page and stops if the content changed. This check cannot prevent another edit between the final read and the update. Inspect the page after warnings or a timeout. Writes are never retried automatically.
 
-The client uses [Notion Markdown v2](https://developers.notion.com/guides/data-apis/working-with-markdown-content) with `Notion-Version: 2026-12-01`. It sends an exact `update_content` replacement, or `insert_content` for an empty page. Reading a pasted URL extracts its ID locally. Only the Notion API receives the token.
+The client uses [Notion Markdown v2](https://developers.notion.com/guides/data-apis/working-with-markdown-content) with `Notion-Version: 2026-12-01`. It sends an exact `update_content` replacement, or `insert_content` for an empty page. Reading a pasted URL extracts its ID locally. Only the Notion REST API receives the REST token.
 
 ## Development
 

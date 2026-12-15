@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestSharedLibraryAndChildPagination(t *testing.T) {
+func TestSearchAndChildPagination(t *testing.T) {
 	calls := 0
 	const sub = "00000000000000000000000000000002"
 	const entry = "00000000000000000000000000000003"
@@ -27,13 +27,9 @@ func TestSharedLibraryAndChildPagination(t *testing.T) {
 		}
 		return reply(fmt.Sprintf(`{"results":[{"id":"%s","type":"child_page","child_page":{"title":"子页"}},{"id":"%s","type":"toggle","has_children":true,"toggle":{"rich_text":[{"plain_text":"Projects"}]}}]}`, sub, entry)), nil
 	}))
-	roots, err := c.Library(t.Context(), "", false)
-	if err != nil || len(roots.Items) != 2 || roots.Items[1].ID != entry || roots.Next != "library2" || calls != 1 {
-		t.Fatalf("%+v %v calls=%d", roots, err, calls)
-	}
 	all, err := c.Search(t.Context(), "", "", 100, false)
-	if err != nil || len(all.Items) != 3 || calls != 1 {
-		t.Fatal("library changed cached search")
+	if err != nil || len(all.Items) != 3 || all.Next != "library2" || calls != 1 {
+		t.Fatal("search lost pages or cursor")
 	}
 	p, err := c.Children(t.Context(), demoID, "", false)
 	if err != nil || len(p.Items) != 0 || p.Next == "" {

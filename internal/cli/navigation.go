@@ -113,7 +113,14 @@ func (a *App) list(ctx context.Context, cursor string, opt options) error {
 
 func (a *App) renderList(v view, items []api.Item) {
 	if v.browse {
-		fmt.Fprintf(a.Out, "\n%s  %s\n", a.Paint("81", "Library"), a.Paint("147", a.pwd()))
+		label := "Library"
+		if v.page == "" {
+			label = "★ Favorites"
+			if !a.demo && a.Credentials.Env("NOTION_MCP_ACCESS_TOKEN") == "" {
+				label += " · saved locally"
+			}
+		}
+		fmt.Fprintf(a.Out, "\n%s  %s\n", a.Paint("81", label), a.Paint("147", a.pwd()))
 	}
 	for i, item := range items {
 		suffix := console.Safe(item.ID)
@@ -130,7 +137,7 @@ func (a *App) renderList(v view, items []api.Item) {
 		case !v.browse:
 			fmt.Fprintln(a.Out, "No matching pages.")
 		case v.page == "":
-			fmt.Fprintln(a.Out, "No pages here. Share a page with the Notion connection and refresh.")
+			fmt.Fprintln(a.Out, "No favorites here. Use search TITLE or see import-favorites --help.")
 		case v.next != "":
 			fmt.Fprintln(a.Out, "No subnotes in this batch.")
 		default:
@@ -195,7 +202,7 @@ func (a *App) walk(ctx context.Context, ref string, opt options) ([]api.Item, er
 			}
 			var res api.Results
 			if len(path) == 0 {
-				res, err = c.Library(ctx, "", opt.fresh)
+				res, err = a.favorites(ctx, c, "", opt.fresh)
 			} else {
 				res, err = c.Children(ctx, path[len(path)-1].ID, "", opt.fresh)
 			}
@@ -250,7 +257,7 @@ func (a *App) navigationCommands(root *cobra.Command, opt *options) {
 		return a.list(cmd.Context(), cursor, *opt)
 	}}
 	ls.Flags().StringVar(&cursor, "cursor", "", "next_cursor from the previous listing")
-	home := &cobra.Command{Use: "library", Aliases: []string{"home"}, Short: "Return to the shared page library", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	home := &cobra.Command{Use: "library", Aliases: []string{"home", "favorites", "fav"}, Short: "Return to sidebar favorites", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
 		if cursor != "" {
 			if a.loop {
 				return errors.New("use next for another batch")

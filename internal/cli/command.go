@@ -16,11 +16,12 @@ import (
 
 type App struct {
 	console.Streams
-	Credentials console.Credentials
-	Transport   http.RoundTripper
-	Editor      func(string) (string, error)
-	client      *api.Client
-	demo, loop  bool
+	Credentials  console.Credentials
+	Transport    http.RoundTripper
+	FavoritesDir string
+	Editor       func(string) (string, error)
+	client       *api.Client
+	demo, loop   bool
 	navigation
 }
 type view struct {
@@ -65,7 +66,7 @@ func (a *App) service() (*api.Client, error) {
 
 func (a *App) command() *cobra.Command {
 	opt := options{demo: a.demo}
-	root := &cobra.Command{Use: "x_notion", Short: "Find pages and edit Notion Markdown", Version: "0.2.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_notion", Short: "Find pages and edit Notion Markdown", Version: "0.3.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().BoolVar(&opt.demo, "demo", a.demo, "use an isolated in-memory example")
 	root.PersistentFlags().BoolVar(&opt.json, "json", false, "return structured data for reads and edits")
@@ -92,6 +93,7 @@ func (a *App) command() *cobra.Command {
 		root.AddCommand(cmd)
 		return cmd
 	}
+	add("import-favorites", "Save a complete sidebar favorites export from stdin", cobra.NoArgs, a.importFavorites)
 	add("login", "Verify and save a token in the OS credential store", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
 		if a.demo {
 			return errors.New("login is disabled in demo mode")
@@ -214,7 +216,7 @@ func (a *App) display(ctx context.Context, v view, opt options) error {
 	case !v.browse:
 		res, err = c.Search(ctx, v.query, v.cursor, v.limit, opt.fresh)
 	case v.page == "":
-		res, err = c.Library(ctx, v.cursor, opt.fresh)
+		res, err = a.favorites(ctx, c, v.cursor, opt.fresh)
 	default:
 		res, err = c.Children(ctx, v.page, v.cursor, opt.fresh)
 	}
@@ -250,7 +252,7 @@ func (a *App) repl(ctx context.Context, root *cobra.Command) error {
 		fmt.Fprintf(a.Out, "%s  %s  %s\n", a.Paint("81", prefix), a.Paint("147", "Markdown v2"), a.Paint("221", "Tab · ↑↓ · help · exit"))
 		fmt.Fprintln(a.Out, "  1 open    cd 1 enter    ls    cat    vim    cd ..    pwd    home    help")
 		if _, err := a.service(); err != nil {
-			fmt.Fprintln(a.Out, a.Paint("221", "Library  /  sign in to load shared pages"))
+			fmt.Fprintln(a.Out, a.Paint("221", "★ Favorites  /  sign in to get started"))
 			fmt.Fprintln(a.Out, "  login   ·   https://www.notion.so/my-integrations")
 			fmt.Fprintln(a.Out, "  Share pages with your connection. Try x_notion --demo offline.")
 		} else if err := a.list(ctx, "", options{}); err != nil {
