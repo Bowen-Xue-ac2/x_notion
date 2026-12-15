@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"unicode/utf8"
@@ -17,6 +18,55 @@ import (
 )
 
 func (a *App) editFile(body string) (string, error) {
+	return a.runEditor(body, false)
+}
+
+func editorArgs(forceVim bool) ([]string, error) {
+	if !forceVim {
+		command := os.Getenv("VISUAL")
+		if command == "" {
+			command = os.Getenv("EDITOR")
+		}
+		if command != "" {
+			if f, err := os.Stat(command); err == nil && !f.IsDir() {
+				return []string{command}, nil
+			}
+			parts, err := console.Split(command)
+			if err != nil || len(parts) == 0 {
+				return nil, errors.New("invalid VISUAL or EDITOR")
+			}
+			return parts, nil
+		}
+	}
+	names := []string{"vim", "nvim"}
+	if runtime.GOOS == "windows" {
+		for _, key := range []string{"ProgramFiles", "ProgramW6432"} {
+			if dir := os.Getenv(key); dir != "" {
+				names = append(names, filepath.Join(dir, "Git", "usr", "bin", "vim.exe"))
+			}
+		}
+	} else {
+		names = append(names, "vi")
+	}
+	for _, name := range names {
+		exe, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		if name == "vi" {
+			return []string{exe}, nil
+		}
+		// Avoid persisting page text or evaluating modelines from shared notes.
+		return []string{exe, "-n", "-i", "NONE", "--cmd", "set nomodeline nobackup nowritebackup noundofile nofixendofline", "-c", "setlocal filetype=markdown number wrap linebreak"}, nil
+	}
+	return nil, errors.New("Vim not found; install Vim or Neovim, or set EDITOR and use edit")
+}
+func (a *App) runEditor(body string, forceVim bool) (string, error) {
+	parts, err := editorArgs(forceVim)
+	if err != nil {
+		return "", err
+	}
+
 	file, err := os.CreateTemp("", "x_notion-*.md")
 	if err != nil {
 		return "", err
@@ -30,24 +80,6 @@ func (a *App) editFile(body string) (string, error) {
 	}
 	if closeErr != nil {
 		return "", closeErr
-	}
-	command := os.Getenv("VISUAL")
-	if command == "" {
-		command = os.Getenv("EDITOR")
-	}
-	if command == "" {
-		command = "vi"
-		if runtime.GOOS == "windows" {
-			command = "notepad.exe"
-		}
-	}
-	parts, err := console.Split(command)
-	if _, statErr := os.Stat(command); statErr == nil {
-		parts = []string{command}
-		err = nil
-	}
-	if err != nil || len(parts) == 0 {
-		return "", errors.New("invalid VISUAL or EDITOR")
 	}
 	editor := exec.Command(parts[0], append(parts[1:], path)...)
 	editor.Stdin, editor.Stdout, editor.Stderr = a.In, a.Out, a.Err
@@ -64,7 +96,7 @@ func (a *App) editFile(body string) (string, error) {
 	return strings.TrimPrefix(string(data), "\ufeff"), nil
 }
 
-func (a *App) update(ctx context.Context, id string, args []string, apply, jsonOut bool) error {
+func (a *App) update(ctx context.Context, id string, args []string, apply, jsonOut, forceVim bool) error {
 	c, err := a.service()
 	if err != nil {
 		return err
@@ -78,9 +110,18 @@ func (a *App) update(ctx context.Context, id string, args []string, apply, jsonO
 	}
 	var change api.Change
 	if len(args) == 0 {
-		edited, err := a.Editor(original.Markdown)
+		var edited string
+		if forceVim {
+			edited, err = a.runEditor(original.Markdown, true)
+		} else {
+			edited, err = a.Editor(original.Markdown)
+		}
 		if err != nil {
 			return err
+		}
+		if strings.ReplaceAll(edited, "\r\n", "\n") == original.Markdown {
+			fmt.Fprintln(a.Out, "No changes.")
+			return nil
 		}
 		change, err = original.Difference(edited)
 		if err != nil {

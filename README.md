@@ -14,15 +14,43 @@ go build -o x_notion.exe .
 Type these commands at the prompt. The example changes only in memory and resets on exit.
 
 ```text
-search release
-read 1
-edit 1 draft brief
-edit 1 draft brief --apply
-refresh
+ls
+cd 1
+pwd
+1
+cat
+vim
+cd ..
+cd /
 exit
 ```
 
 Tab completes commands and search result numbers. Up and Down recall input in this session. Use quotes around arguments that contain spaces. Run `x_notion --help` for a one-shot command list.
+
+## Navigate the library
+
+The interactive prompt starts at `Library /`. Only shared pages are visible. The library uses [title search](https://developers.notion.com/reference/post-search) and groups descendants under visible parents within each batch. A page shared separately or returned in a different batch may also appear as an entry point.
+
+| Input at the prompt | Result |
+| --- | --- |
+| `ls` | List this level. `next` follows the next API cursor, even after an empty batch. |
+| `1` or `open 1` | Enter the first item, list children and read the note. |
+| `cd 1` or `cd Launch notes` | Enter by number or title without downloading Markdown. |
+| `cd 1/2` or `cd /Release plan/Launch notes` | Walk a relative or absolute path. Choose by number for duplicate titles. |
+| `pwd` | Print the current path in this session. |
+| `cd ..` or `..` | Move up a level. |
+| `cd -` | Switch back to the previous location. |
+| `library`, `home` or `/` | Return to the library. |
+| `cat` or `read` | Read the current note. Add a number to preview a listed note. |
+| `vim` or `vim 2` | Edit the current or numbered note in Vim. |
+
+The client loads [block children](https://developers.notion.com/reference/get-block-children) on demand. Enter a `group` to discover notes inside nested blocks. Database views are outside this browser. Selecting a global search result or entering a page ID or URL starts a new path. A failed navigation leaves your previous selection intact.
+
+For scripts run `x_notion library --json` or `x_notion ls PAGE_ID --json`. Use `--cursor` to continue a listing. Piped sessions start without an automatic listing.
+
+## Vim
+
+Press `i` to insert text and `Esc` to return to normal mode. Use `:wq` then Enter to review the proposed edit in the CLI. Only `y` submits it unless you explicitly passed `--apply`. Use `:q!` to discard unsaved changes. The built-in Vim command disables swap files, backups and persistent undo. It looks for Vim or Neovim on PATH, then the Vim bundled with Git for Windows.
 
 ## Connect
 
@@ -42,7 +70,7 @@ x_notion edit PAGE_ID "Review draft" "Review brief" --apply
 
 - `search` matches page titles. `next` follows the last search cursor. Use `--cursor` between one-shot searches. Result numbers refer to the last search page in this session. Page IDs and URLs also work.
 - `read` prints Markdown. `--json` includes truncation and unknown block metadata. Search results are cached in memory for 20 seconds and pages for 15 seconds. `refresh` repeats the last read or search with a fresh request. The cache ends with the process.
-- `edit PAGE` opens a temporary UTF-8 file in `VISUAL`, `EDITOR`, or the platform default (Notepad on Windows, vi elsewhere). Use a blocking editor such as `code --wait`. Save and close the editor, review the changed range, then confirm. The temporary file is removed on normal return.
+- `edit [PAGE]` opens a temporary UTF-8 file in `VISUAL`, `EDITOR` or Vim. Use `vim` to bypass those overrides. Use a blocking editor such as `code --wait`. Save and close the editor, review the changed range, then confirm. The temporary file is removed on normal return.
 - `edit PAGE OLD NEW` previews a unique replacement. Add `--apply` to submit. Incomplete pages, ambiguous matches and whole-page erasure are refused. Before writing, the client rereads the page and stops if the content changed. This check cannot prevent another edit between the final read and the update. Inspect the page after warnings or a timeout. Writes are never retried automatically.
 
 The client uses [Notion Markdown v2](https://developers.notion.com/guides/data-apis/working-with-markdown-content) with `Notion-Version: 2026-12-01`. It sends an exact `update_content` replacement, or `insert_content` for an empty page. Reading a pasted URL extracts its ID locally. Only the Notion API receives the token.

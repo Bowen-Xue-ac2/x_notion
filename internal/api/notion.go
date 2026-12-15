@@ -55,9 +55,11 @@ func PageID(raw string) (string, error) {
 }
 
 type Item struct {
-	ID    string `json:"id"`
-	Title string `json:"title"`
-	URL   string `json:"url"`
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	URL       string `json:"url"`
+	ParentID  string `json:"-"`
+	Container bool   `json:"container,omitempty"`
 }
 type Results struct {
 	Items []Item `json:"results"`
@@ -79,7 +81,11 @@ func (c *Client) Search(ctx context.Context, query, cursor string, limit int, fr
 		}
 		var raw struct {
 			Results []struct {
-				ID, URL    string
+				ID, URL string
+				Parent  struct {
+					Page  string `json:"page_id"`
+					Block string `json:"block_id"`
+				} `json:"parent"`
 				Properties map[string]struct {
 					Type  string
 					Title []struct {
@@ -113,7 +119,11 @@ func (c *Client) Search(ctx context.Context, query, cursor string, limit int, fr
 					break
 				}
 			}
-			result.Items = append(result.Items, Item{ID: item.ID, Title: title.String(), URL: item.URL})
+			parent := item.Parent.Page
+			if parent == "" {
+				parent = item.Parent.Block
+			}
+			result.Items = append(result.Items, Item{ID: item.ID, Title: title.String(), URL: item.URL, ParentID: parent})
 		}
 		return result, nil
 	})
