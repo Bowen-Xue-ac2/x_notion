@@ -1,0 +1,60 @@
+# x_notion
+
+Search shared pages, read Notion-flavored Markdown, and make precise edits from a single prompt. Works in PowerShell and other terminals. No full-screen interface or local database.
+
+## Try it offline
+
+With Go 1.26 or newer, build from this directory.
+
+```powershell
+go build -o x_notion.exe .
+.\x_notion.exe --demo
+```
+
+Type these commands at the prompt. The example changes only in memory and resets on exit.
+
+```text
+search release
+read 1
+edit 1 draft brief
+edit 1 draft brief --apply
+refresh
+exit
+```
+
+Tab completes commands and search result numbers. Up and Down recall input in this session. Use quotes around arguments that contain spaces. Run `x_notion --help` for a one-shot command list.
+
+## Connect
+
+1. Create a [Notion connection](https://www.notion.so/my-integrations) and grant access to the pages you need. Enable read access for search and reading. Editing also needs the capabilities required by the [Markdown update API](https://developers.notion.com/reference/update-page-markdown).
+2. Run `x_notion login` and paste the token at the hidden prompt. It is verified with `/users/me` before being saved to the OS credential store. For noninteractive use, `NOTION_TOKEN` takes precedence. Never put a token in command arguments or source control.
+3. Run `x_notion` to start the prompt or use a command directly.
+
+```powershell
+x_notion status
+x_notion search "Release plan" --limit 10 --json
+x_notion read PAGE_ID --fresh
+x_notion edit PAGE_ID "Review draft" "Review brief"
+x_notion edit PAGE_ID "Review draft" "Review brief" --apply
+```
+
+## Reading and editing
+
+- `search` matches page titles. `next` follows the last search cursor. Use `--cursor` between one-shot searches. Result numbers refer to the last search page in this session. Page IDs and URLs also work.
+- `read` prints Markdown. `--json` includes truncation and unknown block metadata. Search results are cached in memory for 20 seconds and pages for 15 seconds. `refresh` repeats the last read or search with a fresh request. The cache ends with the process.
+- `edit PAGE` opens a temporary UTF-8 file in `VISUAL`, `EDITOR`, or the platform default (Notepad on Windows, vi elsewhere). Use a blocking editor such as `code --wait`. Save and close the editor, review the changed range, then confirm. The temporary file is removed on normal return.
+- `edit PAGE OLD NEW` previews a unique replacement. Add `--apply` to submit. Incomplete pages, ambiguous matches and whole-page erasure are refused. Before writing, the client rereads the page and stops if the content changed. This check cannot prevent another edit between the final read and the update. Inspect the page after warnings or a timeout. Writes are never retried automatically.
+
+The client uses [Notion Markdown v2](https://developers.notion.com/guides/data-apis/working-with-markdown-content) with `Notion-Version: 2026-12-01`. It sends an exact `update_content` replacement, or `insert_content` for an empty page. Reading a pasted URL extracts its ID locally. Only the Notion API receives the token.
+
+## Development
+
+```sh
+go test ./...
+go vet ./...
+go test -bench . -benchmem ./internal/api
+```
+
+Tests and benchmarks use in-process HTTP transports and injected I/O. No live credentials are required. The benchmark compares forced reads with repeated cache hits and excludes Internet latency.
+
+The command structure follows the [GitHub CLI guide](https://github.com/cli/cli/blob/trunk/docs/command-development.md). The REPL uses [go-prompt](https://github.com/c-bata/go-prompt). [notion-tui](https://github.com/Panandika/notion-tui) informed the editing workflow. For a signed commit with a DCO sign-off, use `git commit -S -s`.

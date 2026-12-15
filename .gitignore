@@ -1,0 +1,7 @@
+*.exe
+/x_notion
+*.test
+*.out
+.env*
+*.workspaces.json
+.DS_Store
