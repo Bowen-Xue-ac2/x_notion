@@ -43,6 +43,8 @@ The prompt starts at `★ Favorites /` in sidebar order. The root never falls ba
 | `cd 1` or `cd Launch notes` | Enter by number or title without downloading Markdown. |
 | `cd 1/2` or `cd /Release plan/Launch notes` | Walk a relative or absolute path. Choose by number for duplicate titles. |
 | `pwd` | Print the current path in this session. |
+| `mkdir Project notes` | Immediately create an empty subnote in the current note. Stay here and use the printed number with `cd` or `vim`. |
+| `mkdir --parent 1 Project notes` | Create under the first listed page, including from Favorites. |
 | `cd ..` or `..` | Move up a level. |
 | `cd -` | Switch back to the previous location. |
 | `library`, `home`, `fav` or `/` | Return to Favorites. |
@@ -69,9 +71,13 @@ x_notion search "Release plan" --limit 10 --json
 x_notion read PAGE_ID --fresh
 x_notion edit PAGE_ID "Review draft" "Review brief"
 x_notion edit PAGE_ID "Review draft" "Review brief" --apply
+x_notion mkdir --parent PAGE_ID "Project notes"
+x_notion mkdir --parent PAGE_ID "Project notes" --apply --json
 ```
 
 ## Reading and editing
+
+At the interactive prompt, enter a page with `cd 1`, run `mkdir Project notes`, then `cd "Project notes"` and `vim`. Favorites and block groups cannot be parents. The connection needs [Insert Content](https://developers.notion.com/reference/post-page) access to the parent. Standalone commands, pipelines and `--json` preview creation offline unless you pass `--apply`. Duplicate titles are allowed. Check the parent before retrying a timed-out request.
 
 - `search` matches page titles. `next` follows the last search cursor. Use `--cursor` between one-shot searches. Result numbers refer to the last search page in this session. Page IDs and URLs also work.
 - `read` prints Markdown. `--json` includes truncation and unknown block metadata. Search results are cached in memory for 20 seconds and pages for 15 seconds. `refresh` repeats the last read or search with a fresh request. The cache ends with the process.

@@ -66,7 +66,7 @@ func (a *App) service() (*api.Client, error) {
 
 func (a *App) command() *cobra.Command {
 	opt := options{demo: a.demo}
-	root := &cobra.Command{Use: "x_notion", Short: "Find pages and edit Notion Markdown", Version: "0.3.1", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_notion", Short: "Find, create and edit Notion pages", Version: "0.4.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	var plain bool
 	root.PersistentFlags().BoolVar(&plain, "no-color", false, "disable the interactive theme for this session")
@@ -137,6 +137,7 @@ func (a *App) command() *cobra.Command {
 	search.Flags().IntVarP(&limit, "limit", "n", 15, "pages per response (1–100)")
 	search.Flags().StringVar(&cursor, "cursor", "", "next_cursor from the previous response")
 	a.navigationCommands(root, &opt)
+	root.AddCommand(a.mkdirCommand(&opt))
 	add("read [PAGE]", "Show the current note or one from the list", cobra.MaximumNArgs(1), func(cmd *cobra.Command, args []string) error {
 		id, err := a.resolve(firstOrCurrent(args))
 		if err != nil {

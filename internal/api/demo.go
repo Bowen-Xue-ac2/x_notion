@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -32,6 +33,30 @@ func (e *example) RoundTrip(req *http.Request) (*http.Response, error) {
 	status := 200
 	path := req.URL.Path
 	switch {
+	case path == "/v1/pages" && req.Method == "POST":
+		var in struct {
+			Parent struct {
+				ID string `json:"page_id"`
+			}
+			Properties struct {
+				Title struct {
+					Title []struct{ Text struct{ Content string } }
+				}
+			}
+		}
+		if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
+			return nil, err
+		}
+		status = 404
+		for _, p := range e.pages {
+			if p.id == in.Parent.ID && len(in.Properties.Title.Title) == 1 {
+				id := fmt.Sprintf("%032x", len(e.pages)+1)
+				e.pages = append(e.pages, sample{id, p.id, in.Properties.Title.Title[0].Text.Content, ""})
+				data = map[string]any{"id": id, "parent": in.Parent}
+				status = 200
+				break
+			}
+		}
 	case path == "/v1/search":
 		var in struct{ Query string }
 		if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
@@ -69,6 +94,7 @@ func (e *example) RoundTrip(req *http.Request) (*http.Response, error) {
 			status = 200
 			if req.Method == "PATCH" {
 				var in struct {
+					Insert struct{ Content string } `json:"insert_content"`
 					Update struct {
 						Changes []Change `json:"content_updates"`
 					} `json:"update_content"`
@@ -76,6 +102,7 @@ func (e *example) RoundTrip(req *http.Request) (*http.Response, error) {
 				if err := json.NewDecoder(req.Body).Decode(&in); err != nil {
 					return nil, err
 				}
+				p.body = in.Insert.Content + p.body
 				for _, change := range in.Update.Changes {
 					p.body = strings.Replace(p.body, change.Old, change.New, 1)
 				}

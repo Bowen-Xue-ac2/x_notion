@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 const base = "https://api.notion.com/v1"
@@ -61,6 +63,47 @@ type Item struct {
 	ParentID  string `json:"-"`
 	Container bool   `json:"container,omitempty"`
 }
+
+func ValidateTitle(title string) error {
+	if strings.TrimSpace(title) == "" || strings.IndexFunc(title, unicode.IsControl) >= 0 || !utf8.ValidString(title) || utf8.RuneCountInString(title) > 2000 {
+		return errors.New("use a single-line title of 1 to 2000 characters without control characters")
+	}
+	return nil
+}
+
+func (c *Client) CreatePage(ctx context.Context, parent, title string) (Item, error) {
+	id, err := PageID(parent)
+	if err != nil {
+		return Item{}, err
+	}
+	if err := ValidateTitle(title); err != nil {
+		return Item{}, err
+	}
+	text := map[string]any{"type": "text", "text": map[string]string{"content": title}}
+	payload := map[string]any{
+		"parent":     map[string]string{"type": "page_id", "page_id": id},
+		"properties": map[string]any{"title": map[string]any{"type": "title", "title": []any{text}}},
+	}
+	var page struct {
+		ID, URL string
+		Parent  struct {
+			ID string `json:"page_id"`
+		}
+	}
+	// A lost response can still mean a successful write.
+	delete(c.pages.items, id)
+	clear(c.searches.items)
+	if err := c.request(ctx, "POST", base+"/pages", payload, &page); err != nil {
+		return Item{}, fmt.Errorf("create page: %w; check the parent before retrying", err)
+	}
+	child, err := PageID(page.ID)
+	got, _ := PageID(page.Parent.ID)
+	if err != nil || child == id || got != id {
+		return Item{}, errors.New("unexpected creation response; check the parent before retrying")
+	}
+	return Item{ID: child, Title: title, ParentID: id, URL: page.URL}, nil
+}
+
 type Results struct {
 	Items []Item `json:"results"`
 	Next  string `json:"next_cursor,omitempty"`

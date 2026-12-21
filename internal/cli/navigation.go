@@ -154,7 +154,7 @@ func (a *App) renderList(v view, items []api.Item) {
 		if a.path[len(a.path)-1].Container {
 			fmt.Fprintln(a.Out, "  "+a.shortcuts("cd NUMBER", "enter", "cd ..", "go up"))
 		} else {
-			fmt.Fprintln(a.Out, "  "+a.shortcuts("cat", "to read", "vim", "to edit", "cd ..", "to go up"))
+			fmt.Fprintln(a.Out, "  "+a.shortcuts("cat", "to read", "vim", "to edit", "mkdir TITLE", "create", "cd ..", "to go up"))
 		}
 	}
 }
