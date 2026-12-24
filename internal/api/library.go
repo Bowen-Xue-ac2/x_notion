@@ -16,6 +16,9 @@ type block struct {
 	ChildPage   struct {
 		Title string `json:"title"`
 	} `json:"child_page"`
+	ChildDatabase struct {
+		Title string `json:"title"`
+	} `json:"child_database"`
 	Toggle struct {
 		RichText []struct {
 			Text string `json:"plain_text"`
@@ -54,11 +57,18 @@ func (c *Client) Children(ctx context.Context, raw, cursor string, fresh bool) (
 			out.Next = data.Next
 		}
 		for _, b := range data.Results {
-			if b.Archived || b.InTrash || b.Type == "child_database" {
+			if b.Archived || b.InTrash {
 				continue
 			}
 			item := Item{ID: b.ID, ParentID: id, Title: b.ChildPage.Title}
-			if b.Type != "child_page" {
+			if b.Type == "child_database" {
+				if b.ID == "" {
+					continue
+				}
+				item.Title = b.ChildDatabase.Title
+				item.Container = true
+				item.Kind = "database"
+			} else if b.Type != "child_page" {
 				if !b.HasChildren {
 					continue
 				}

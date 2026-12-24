@@ -83,6 +83,9 @@ func (a *App) runEditor(body string, forceVim bool) (string, error) {
 	}
 	editor := exec.Command(parts[0], append(parts[1:], path)...)
 	editor.Stdin, editor.Stdout, editor.Stderr = a.In, a.Out, a.Err
+	if a.Panel != nil {
+		editor.Stdin, editor.Stdout, editor.Stderr = os.Stdin, os.Stdout, os.Stderr
+	}
 	if err := editor.Run(); err != nil {
 		return "", fmt.Errorf("editor: %w", err)
 	}

@@ -105,18 +105,26 @@ func (n navigation) resolve(ref string) (string, error) {
 }
 
 func (a *App) list(ctx context.Context, cursor string, opt options) error {
-	v := view{browse: true, cursor: cursor}
+	v := view{browse: true, cursor: cursor, opening: opt.opening}
 	if len(a.path) > 0 {
 		v.page = a.path[len(a.path)-1].ID
+		v.kind = a.path[len(a.path)-1].Kind
 	}
 	return a.display(ctx, v, opt)
 }
 
 func (a *App) renderList(v view, items []api.Item) {
+	if v.opening && v.kind == "post" && len(items) == 0 && v.next == "" && len(a.path) > 0 {
+		fmt.Fprintln(a.Out, "\n "+a.Strong(console.Mint, titleOf(a.path[len(a.path)-1])))
+		return
+	}
 	if a.Color {
 		a.listHeader(v, items)
 	} else if v.browse {
 		label := "Library"
+		if v.posts {
+			label = "Posts · newest first"
+		}
 		if v.page == "" {
 			label = "★ Favorites"
 			if !a.demo && !a.sidebarLive {
@@ -133,7 +141,13 @@ func (a *App) renderList(v view, items []api.Item) {
 			suffix = ""
 			if item.Container {
 				suffix = "group"
+				if item.Kind != "" {
+					suffix = item.Kind
+				}
 			}
+		}
+		if created, err := time.Parse(time.RFC3339, item.Created); err == nil {
+			suffix = strings.TrimSpace(created.Local().Format("2006-01-02") + "  " + suffix)
 		}
 		if a.Color {
 			a.coloredRow(i, item, suffix)
@@ -151,6 +165,8 @@ func (a *App) renderList(v view, items []api.Item) {
 			} else {
 				fmt.Fprintln(a.Out, "Run login-favorites to connect the sidebar, or use search TITLE.")
 			}
+		case v.posts:
+			fmt.Fprintln(a.Out, "No posts in this batch.")
 		case v.next != "":
 			fmt.Fprintln(a.Out, "No subnotes in this batch.")
 		default:
@@ -158,7 +174,23 @@ func (a *App) renderList(v view, items []api.Item) {
 		}
 	}
 	if a.TTY && v.browse && len(a.path) > 0 {
-		if a.path[len(a.path)-1].Container {
+		if a.inWeChatLibrary() {
+			fmt.Fprintln(a.Out, a.Paint("81", "  ◆ WeChatFile · 本机附件")+"  vim WF01 · wf sync 01")
+			if root, err := a.fileRoot(a.client); err == nil {
+				docs, err := localDocuments(root)
+				if err != nil {
+					fmt.Fprintln(a.Out, "  本机列表不可用 · wf list")
+				} else if len(docs) == 0 {
+					fmt.Fprintln(a.Out, "  x_chat → 3 → open N → vim 文件消息编号")
+				}
+				for i, doc := range docs {
+					fmt.Fprintf(a.Out, "  WF%02d  %-12s  %s\n", i+1, doc.state(), console.Safe(doc.name))
+				}
+			}
+		}
+		if v.posts {
+			fmt.Fprintln(a.Out, "  "+a.shortcuts("open N", "enter", "read N", "read", "cat", "page text", "cd ..", "go up"))
+		} else if a.path[len(a.path)-1].Container {
 			fmt.Fprintln(a.Out, "  "+a.shortcuts("cd NUMBER", "enter", "cd ..", "go up"))
 		} else {
 			fmt.Fprintln(a.Out, "  "+a.shortcuts("cat", "to read", "vim", "to edit", "mkdir TITLE", "create", "cd ..", "to go up"))
@@ -217,7 +249,7 @@ func (a *App) walk(ctx context.Context, ref string, opt options) ([]api.Item, er
 			if len(path) == 0 {
 				res, err = a.favorites(ctx, c, "", opt.fresh)
 			} else {
-				res, err = c.Children(ctx, path[len(path)-1].ID, "", opt.fresh)
+				res, err = c.Level(ctx, path[len(path)-1], "", opt.fresh)
 			}
 			if err != nil {
 				return nil, err
@@ -269,6 +301,7 @@ func (a *App) navigationCommands(root *cobra.Command, opt *options) {
 		a.path = []api.Item{{ID: id, Title: id[:8]}}
 		return a.list(cmd.Context(), cursor, *opt)
 	}}
+	ls.Aliases = []string{"posts"}
 	ls.Flags().StringVar(&cursor, "cursor", "", "next_cursor from the previous listing")
 	var watch bool
 	home := &cobra.Command{Use: "library", Aliases: []string{"lib", "home", "favorites", "fav"}, Short: "Return to sidebar favorites", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
@@ -305,13 +338,18 @@ func (a *App) navigationCommands(root *cobra.Command, opt *options) {
 		if opt.json || !a.loop {
 			return errors.New("open works inside x_notion; use read PAGE for a single result")
 		}
-		if err := a.move(cmd.Context(), strings.Join(args, " "), *opt); err != nil {
+		openOpt := *opt
+		openOpt.opening = true
+		if err := a.move(cmd.Context(), strings.Join(args, " "), openOpt); err != nil {
 			return err
 		}
 		if len(a.path) == 0 || a.path[len(a.path)-1].Container {
 			return nil
 		}
-		return a.display(cmd.Context(), view{page: a.path[len(a.path)-1].ID}, *opt)
+		if a.listing != nil && a.listing.posts {
+			return nil
+		}
+		return a.display(cmd.Context(), view{page: a.path[len(a.path)-1].ID, opening: true}, *opt)
 	}}
 	root.AddCommand(ls, home, pwd, cd, open)
 }

@@ -62,6 +62,8 @@ type Item struct {
 	URL       string `json:"url"`
 	ParentID  string `json:"-"`
 	Container bool   `json:"container,omitempty"`
+	Kind      string `json:"kind,omitempty"`
+	Created   string `json:"created_time,omitempty"`
 }
 
 func ValidateTitle(title string) error {
@@ -107,6 +109,7 @@ func (c *Client) CreatePage(ctx context.Context, parent, title string) (Item, er
 type Results struct {
 	Items []Item `json:"results"`
 	Next  string `json:"next_cursor,omitempty"`
+	Posts bool   `json:"posts,omitempty"`
 }
 
 func (c *Client) Search(ctx context.Context, query, cursor string, limit int, fresh bool) (Results, error) {

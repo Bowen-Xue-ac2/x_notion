@@ -27,6 +27,9 @@ func (a *App) listHeader(v view, items []api.Item) {
 	name, detail, location := "Search", "", v.query
 	if v.browse {
 		name, location = "Library", a.pwd()
+		if v.posts {
+			name, detail = "Posts", " · newest first"
+		}
 		if v.page == "" {
 			name = "Favorites"
 			if !a.demo && !a.sidebarLive {

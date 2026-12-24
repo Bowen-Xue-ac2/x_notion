@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -26,10 +27,13 @@ type App struct {
 }
 type view struct {
 	query, page, cursor, next string
+	kind, ref                 string
+	prior                     *view
+	posts, opening            bool
 	limit                     int
 	browse                    bool
 }
-type options struct{ json, fresh, demo bool }
+type options struct{ json, fresh, demo, opening bool }
 
 func New(s console.Streams) *App {
 	a := &App{Streams: s, Credentials: console.Keychain()}
@@ -38,6 +42,14 @@ func New(s console.Streams) *App {
 }
 
 func (a *App) Execute(ctx context.Context, args []string) error {
+	if len(args) == 2 && (args[0] == "vim" || args[0] == "read" || args[0] == "open") && strings.HasPrefix(strings.ToUpper(args[1]), "WF") && a.inWeChatLibrary() {
+		args = []string{"wf", "vim", args[1][2:]}
+	}
+	if a.Panel != nil && len(args) > 0 && (args[0] == "login" || args[0] == "login-favorites" || strings.Contains(" "+strings.Join(args, " ")+" ", " --watch ")) {
+		oldOut, oldErr := a.Out, a.Err
+		a.Out, a.Err = os.Stdout, os.Stderr
+		defer func() { a.Out, a.Err = oldOut, oldErr }()
+	}
 	cmd := a.command()
 	cmd.SetArgs(args)
 	cmd.SetIn(a.In)
@@ -66,7 +78,7 @@ func (a *App) service() (*api.Client, error) {
 
 func (a *App) command() *cobra.Command {
 	opt := options{demo: a.demo}
-	root := &cobra.Command{Use: "x_notion", Short: "Find, create and edit Notion pages", Version: "0.5.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_notion", Short: "Find, create and edit Notion pages", Version: "X_WORK β", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	var plain bool
 	root.PersistentFlags().BoolVar(&plain, "no-color", false, "disable the interactive theme for this session")
@@ -148,12 +160,13 @@ func (a *App) command() *cobra.Command {
 	search.Flags().StringVar(&cursor, "cursor", "", "next_cursor from the previous response")
 	a.navigationCommands(root, &opt)
 	root.AddCommand(a.mkdirCommand(&opt))
+	root.AddCommand(a.taskCommand(), a.wechatCommand())
 	add("read [PAGE]", "Show the current note or one from the list", cobra.MaximumNArgs(1), func(cmd *cobra.Command, args []string) error {
 		id, err := a.resolve(firstOrCurrent(args))
 		if err != nil {
 			return err
 		}
-		return a.display(cmd.Context(), view{page: id}, opt)
+		return a.display(cmd.Context(), view{page: id, ref: firstOrCurrent(args)}, opt)
 	}).Aliases = []string{"cat"}
 	for _, spec := range []struct {
 		use, desc string
@@ -187,8 +200,15 @@ func (a *App) command() *cobra.Command {
 			return errors.New("no next page")
 		}
 		v := *a.listing
+		v.prior = a.listing
 		v.cursor = v.next
 		return a.display(cmd.Context(), v, opt)
+	})
+	add("prev", "Return to the preceding list page", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
+		if a.listing == nil || a.listing.prior == nil {
+			return errors.New("no previous page")
+		}
+		return a.display(cmd.Context(), *a.listing.prior, opt)
 	})
 	add("refresh", "Repeat the last read or search without cache", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
 		if a.last == nil {
@@ -219,8 +239,19 @@ func (a *App) display(ctx context.Context, v view, opt options) error {
 			fmt.Fprintln(a.Err, a.Paint(console.Coral, "Incomplete page · editing disabled"))
 		}
 		body := page.Markdown
+		if a.loop && !v.opening && v.ref != "" && v.ref != "." && strings.Contains(body, "<database") {
+			// Expand an embedded database once. Never resolve an old row number on refresh.
+			ref := v.ref
+			v.ref = ""
+			if err := a.move(ctx, ref, opt); err != nil {
+				fmt.Fprintln(a.Err, console.Safe(err.Error()))
+			}
+		}
 		if a.TTY || a.loop {
 			body = console.Safe(body)
+			if strings.TrimSpace(body) == "" && !page.Incomplete() {
+				body = "Empty page · 暂无正文"
+			}
 			if !strings.HasSuffix(body, "\n") {
 				body += "\n"
 			}
@@ -235,12 +266,13 @@ func (a *App) display(ctx context.Context, v view, opt options) error {
 	case v.page == "":
 		res, err = a.favorites(ctx, c, v.cursor, opt.fresh)
 	default:
-		res, err = c.Children(ctx, v.page, v.cursor, opt.fresh)
+		res, err = c.Level(ctx, api.Item{ID: v.page, Kind: v.kind}, v.cursor, opt.fresh)
 	}
 	if err != nil {
 		return err
 	}
 	v.next = res.Next
+	v.posts = res.Posts
 	a.last = &v
 	a.recent = res.Items
 	a.listing = &v
@@ -248,6 +280,9 @@ func (a *App) display(ctx context.Context, v view, opt options) error {
 		return json.NewEncoder(a.Out).Encode(res)
 	}
 	a.renderList(v, res.Items)
+	if a.loop && v.prior != nil {
+		fmt.Fprintln(a.Err, a.Paint(console.Soft, "Previous page · ")+a.Strong(console.Amber, "prev"))
+	}
 	if res.Next != "" {
 		if a.loop {
 			fmt.Fprintln(a.Err, a.Paint(console.Soft, "More pages · ")+a.Strong(console.Amber, "next"))
@@ -266,6 +301,7 @@ func (a *App) repl(ctx context.Context, root *cobra.Command) error {
 		prefix += " / demo"
 	}
 	if a.TTY {
+		a.mountTodo()
 		a.welcome(prefix)
 		if _, err := a.service(); err != nil {
 			fmt.Fprintln(a.Out, a.Paint("221", "★ Favorites  /  sign in to get started"))
@@ -284,6 +320,19 @@ func (a *App) repl(ctx context.Context, root *cobra.Command) error {
 				}
 			}
 			return append(h, console.Hint{Text: "exit", Description: "Close session"})
+		}
+		if len(words) == 1 && (words[0] == "wf" || words[0] == "wechatfile") {
+			for _, op := range []string{"list", "status", "vim", "sync"} {
+				h = append(h, console.Hint{Text: op})
+			}
+		}
+		if len(words) == 1 && (words[0] == "vim" || words[0] == "open" || words[0] == "read") && a.inWeChatLibrary() {
+			if root, err := a.fileRoot(a.client); err == nil {
+				docs, _ := localDocuments(root)
+				for i, doc := range docs {
+					h = append(h, console.Hint{Text: fmt.Sprintf("WF%02d", i+1), Description: console.Safe(doc.name)})
+				}
+			}
 		}
 		if len(words) == 1 && (words[0] == "cd" || words[0] == "open" || words[0] == "read" || words[0] == "cat" || words[0] == "edit" || words[0] == "vim") {
 			if words[0] == "cd" {

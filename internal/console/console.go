@@ -9,11 +9,13 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/Bowen-Xue-ac2/x_work/desk"
 	prompt "github.com/c-bata/go-prompt"
 	"golang.org/x/term"
 )
 
 type Streams struct {
+	Panel                 *desk.Shell
 	In                    io.Reader
 	Out, Err              io.Writer
 	TTY, Color, TrueColor bool
@@ -118,6 +120,22 @@ func (s Streams) Loop(prefix func() string, hints func([]string) []Hint, run fun
 			}
 		}
 		return scanner.Err()
+	}
+	if s.Panel != nil {
+		p := s.Panel
+		p.Prompt = prefix
+		p.Execute = execute
+		p.Done = done
+		p.Complete = func(head, word string) []string {
+			var out []string
+			for _, hint := range hints(strings.Fields(head)) {
+				if strings.HasPrefix(strings.ToLower(hint.Text), strings.ToLower(word)) {
+					out = append(out, hint.Text)
+				}
+			}
+			return out
+		}
+		return p.Run()
 	}
 	showCommands := false
 	showOnTab := func(*prompt.Buffer) { showCommands = true }

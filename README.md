@@ -2,9 +2,17 @@
 
 [X_WORK](https://github.com/Bowen-Xue-ac2/x_work) · 03 / Notes · Launch with `x_work notion` or `x_notion`.
 
-Interactive sessions use the X_mail Dark+ palette by default, including when the host sets `NO_COLOR=1`. Run `x_notion --no-color` to disable styling. Redirected output, pipelines and JSON stay free of theme codes.
+Use `x_notion --no-color` to disable styling. Redirected output, pipelines and JSON stay free of theme codes.
 
-Search shared pages, read Notion-flavored Markdown, and make precise edits from a single prompt. Works in PowerShell and other terminals. No full-screen interface or local database.
+Search shared pages, read Notion-flavored Markdown, and edit notes from PowerShell or CMD. X_WORK β keeps the prompt and a Todoist panel in the same terminal. Use `todo N [title]` on a listed page or `todo .` in an open note. Page links and task titles go to Todoist only when tagged.
+
+## WeChatFile
+
+Favorite a single Notion page named `WeChatFile` in the active workspace, grant your page connection access, then verify with `x_notion wf status`. The client checks the current favorites and the API page ID. Duplicate names or a different page ID prevent uploads.
+
+`x_chat` can download a WeChat file with `vim N`. The matching local library keeps the original and attempts to sync supported documents on first read. `x_notion wf list` shows local, synced and unconfirmed entries. `wf vim N` opens a read-only Git for Windows Vim, with syntax coloring for Markdown. Word and ODT documents use a temporary text view when extractable. `wf sync N` requests a sync without launching Vim. An unconfirmed upload stays pending to avoid duplicate attachment blocks. Plain library browsing never imports files from other conversations.
+
+For the local beta build use the Hub's `windows\build-beta.ps1`. The individual build commands below assume a published matching shared module.
 
 ## Try it offline
 
@@ -43,20 +51,23 @@ A successful OAuth read saves an unencrypted copy of page titles, URLs and IDs u
 
 | Input at the prompt | Result |
 | --- | --- |
-| `ls` | List this level. `next` follows the next API cursor, even after an empty batch. |
+| `ls` or `posts` | List this level. Use `next` and `prev` to page through the results, including empty batches. |
 | `1` or `open 1` | Enter the first item, list children and read the note. |
 | `cd 1` or `cd Launch notes` | Enter by number or title without downloading Markdown. |
 | `cd 1/2` or `cd /Release plan/Launch notes` | Walk a relative or absolute path. Choose by number for duplicate titles. |
 | `pwd` | Print the current path in this session. |
 | `mkdir Project notes` | Immediately create an empty subnote in the current note. Stay here and use the printed number with `cd` or `vim`. |
 | `mkdir --parent 1 Project notes` | Create under the first listed page, including from Favorites. |
-| `cd ..` or `..` | Move up a level. |
+| `cd` or `cd ..` | Step back in the interactive panel. At the root, return to X_WORK. |
+| `cd home` | Go directly to X_WORK. |
 | `cd -` | Switch back to the previous location. |
 | `library`, `lib`, `home`, `fav` or `/` | Return to Favorites. |
 | `cat` or `read` | Read the current note. Add a number to preview a listed note. |
 | `vim` or `vim 2` | Edit the current or numbered note in Vim. |
 
-The client loads [block children](https://developers.notion.com/reference/get-block-children) on demand. Enter a `group` to discover notes inside nested blocks. Database views are outside this browser. Selecting a global search result or entering a page ID or URL starts a new path. A failed navigation leaves your previous selection intact.
+The client loads [block children](https://developers.notion.com/reference/get-block-children) on demand. Enter a `group` to discover notes inside nested blocks. Selecting a global search result or entering a page ID or URL starts a new path. A failed navigation leaves your previous selection intact.
+
+If a page has a single navigable database with one source, `open Blog` (or its favorite number) lists the accessible [data source rows](https://developers.notion.com/reference/query-a-data-source) by creation time, newest first. This list uses its own ordering and includes untitled entries. Mixed pages show database folders, and multiple sources can be selected individually. Use `open 1` to enter a post, `read 1` to preview it, or `cat` to read the current page text. `PgUp` and `PgDn` scroll long posts. `mkdir` still creates ordinary subpages.
 
 For scripts run `x_notion library --json` or `x_notion ls PAGE_ID --json`. Use `--cursor` to continue a listing. Piped sessions start without an automatic listing.
 
