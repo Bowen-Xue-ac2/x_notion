@@ -29,8 +29,10 @@ func (a *App) listHeader(v view, items []api.Item) {
 		name, location = "Library", a.pwd()
 		if v.page == "" {
 			name = "Favorites"
-			if !a.demo && a.Credentials.Env("NOTION_MCP_ACCESS_TOKEN") == "" {
-				detail = "  · saved locally"
+			if !a.demo && !a.sidebarLive {
+				detail = " · local snapshot"
+			} else if !a.demo {
+				detail = " · live"
 			}
 		}
 	}

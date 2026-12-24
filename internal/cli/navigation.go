@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Bowen-Xue-ac2/x_notion/internal/api"
 	"github.com/Bowen-Xue-ac2/x_notion/internal/console"
@@ -118,8 +119,10 @@ func (a *App) renderList(v view, items []api.Item) {
 		label := "Library"
 		if v.page == "" {
 			label = "★ Favorites"
-			if !a.demo && a.Credentials.Env("NOTION_MCP_ACCESS_TOKEN") == "" {
-				label += " · saved locally"
+			if !a.demo && !a.sidebarLive {
+				label += " · local snapshot"
+			} else if !a.demo {
+				label += " · live"
 			}
 		}
 		fmt.Fprintf(a.Out, "\n%s  %s\n", a.Paint("81", label), a.Paint("147", a.pwd()))
@@ -143,7 +146,11 @@ func (a *App) renderList(v view, items []api.Item) {
 		case !v.browse:
 			fmt.Fprintln(a.Out, "No matching pages.")
 		case v.page == "":
-			fmt.Fprintln(a.Out, "No favorites here. Use search TITLE or see import-favorites --help.")
+			if a.sidebarLive || a.demo {
+				fmt.Fprintln(a.Out, "No favorites in this workspace. Use search TITLE.")
+			} else {
+				fmt.Fprintln(a.Out, "Run login-favorites to connect the sidebar, or use search TITLE.")
+			}
 		case v.next != "":
 			fmt.Fprintln(a.Out, "No subnotes in this batch.")
 		default:
@@ -263,7 +270,14 @@ func (a *App) navigationCommands(root *cobra.Command, opt *options) {
 		return a.list(cmd.Context(), cursor, *opt)
 	}}
 	ls.Flags().StringVar(&cursor, "cursor", "", "next_cursor from the previous listing")
-	home := &cobra.Command{Use: "library", Aliases: []string{"home", "favorites", "fav"}, Short: "Return to sidebar favorites", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+	var watch bool
+	home := &cobra.Command{Use: "library", Aliases: []string{"lib", "home", "favorites", "fav"}, Short: "Return to sidebar favorites", Args: cobra.NoArgs, RunE: func(cmd *cobra.Command, _ []string) error {
+		if watch {
+			if cursor != "" {
+				return errors.New("watch reads the complete sidebar without a cursor")
+			}
+			return a.watchFavorites(cmd.Context(), *opt, 10*time.Second)
+		}
 		if cursor != "" {
 			if a.loop {
 				return errors.New("use next for another batch")
@@ -273,6 +287,7 @@ func (a *App) navigationCommands(root *cobra.Command, opt *options) {
 		return a.move(cmd.Context(), "/", *opt)
 	}}
 	home.Flags().StringVar(&cursor, "cursor", "", "next_cursor from a library listing")
+	home.Flags().BoolVar(&watch, "watch", false, "monitor live favorites every 10s and print changes until Ctrl+C")
 	pwd := &cobra.Command{Use: "pwd", Short: "Show the current navigation path", Args: cobra.NoArgs, RunE: func(_ *cobra.Command, _ []string) error {
 		if opt.json {
 			return json.NewEncoder(a.Out).Encode(map[string]any{"path": a.pwd(), "trail": a.path})

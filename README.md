@@ -35,8 +35,11 @@ Tab completes commands and search result numbers. Up and Down recall input in th
 
 The prompt starts at `★ Favorites /` in sidebar order. The root never falls back to search results. Use `search TITLE` for other shared pages. To open a favorite, the REST connection still needs access to that page.
 
-- For live favorites, set `NOTION_MCP_ACCESS_TOKEN` to a separate [Notion MCP](https://developers.notion.com/guides/mcp/build-mcp-client) access token for the same workspace. Only this token is sent to the MCP endpoint. `refresh` bypasses the 20-second session cache.
-- Without that token, pipe a complete [notion-list-pages](https://developers.notion.com/guides/mcp/tools-search-reference) result for `source=favorites` to `x_notion import-favorites`. Example input is `{"results":[{"title":"Plan","url":"https://www.notion.so/00000000000000000000000000000001"}]}`. The ordered titles and page IDs are stored unencrypted under your user cache directory, scoped to your REST credential. Reimport after changing favorites or rotating that credential. `refresh` rereads the saved copy.
+1. Run `x_notion login` to connect the page API if needed. Then run `x_notion login-favorites` and approve the same workspace in [Notion MCP](https://developers.notion.com/guides/mcp/build-mcp-client). The login uses a loopback callback and PKCE. Use `--manual` to open the local start address yourself. OAuth credentials are saved separately in your OS credential store and refreshed when needed. The page API token stays on the REST connection.
+2. Open `x_notion`, `lib`, `fav`, or `ls` at the root. Every visit requests the complete [Favorites list](https://developers.notion.com/guides/mcp/tools-search-reference) in sidebar order. `refresh` retries the current read and reports failures. `x_notion status` shows the configured source without connecting.
+3. For continuous updates, run `x_notion lib --watch`. It checks every 10 seconds while open, prints the first list and each changed list, and stops on Ctrl+C. Add `--json` for newline-delimited JSON. A normal prompt keeps the displayed numbers stable until you refresh.
+
+A successful OAuth read saves an unencrypted copy of page titles, URLs and IDs under your user cache directory, scoped to your REST credential. A failed load can show the last complete list marked `local snapshot`. Partial results never replace it. Run `login-favorites` again after rotating the REST credential. A separately supplied `NOTION_MCP_ACCESS_TOKEN` overrides OAuth for live reads without updating the snapshot. For offline-only use, pipe a complete result for `source=favorites` into `x_notion import-favorites`.
 
 | Input at the prompt | Result |
 | --- | --- |
@@ -49,7 +52,7 @@ The prompt starts at `★ Favorites /` in sidebar order. The root never falls ba
 | `mkdir --parent 1 Project notes` | Create under the first listed page, including from Favorites. |
 | `cd ..` or `..` | Move up a level. |
 | `cd -` | Switch back to the previous location. |
-| `library`, `home`, `fav` or `/` | Return to Favorites. |
+| `library`, `lib`, `home`, `fav` or `/` | Return to Favorites. |
 | `cat` or `read` | Read the current note. Add a number to preview a listed note. |
 | `vim` or `vim 2` | Edit the current or numbered note in Vim. |
 

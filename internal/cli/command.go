@@ -16,12 +16,12 @@ import (
 
 type App struct {
 	console.Streams
-	Credentials  console.Credentials
-	Transport    http.RoundTripper
-	FavoritesDir string
-	Editor       func(string) (string, error)
-	client       *api.Client
-	demo, loop   bool
+	Credentials             console.Credentials
+	Transport               http.RoundTripper
+	FavoritesDir            string
+	Editor                  func(string) (string, error)
+	client                  *api.Client
+	demo, loop, sidebarLive bool
 	navigation
 }
 type view struct {
@@ -66,7 +66,7 @@ func (a *App) service() (*api.Client, error) {
 
 func (a *App) command() *cobra.Command {
 	opt := options{demo: a.demo}
-	root := &cobra.Command{Use: "x_notion", Short: "Find, create and edit Notion pages", Version: "0.4.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
+	root := &cobra.Command{Use: "x_notion", Short: "Find, create and edit Notion pages", Version: "0.5.0", SilenceErrors: true, SilenceUsage: true, Args: cobra.NoArgs}
 	root.CompletionOptions.DisableDefaultCmd = true
 	var plain bool
 	root.PersistentFlags().BoolVar(&plain, "no-color", false, "disable the interactive theme for this session")
@@ -98,6 +98,7 @@ func (a *App) command() *cobra.Command {
 		root.AddCommand(cmd)
 		return cmd
 	}
+	a.addSidebarLogin(root)
 	add("import-favorites", "Save a complete sidebar favorites export from stdin", cobra.NoArgs, a.importFavorites)
 	add("login", "Verify and save a token in the OS credential store", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
 		if a.demo {
@@ -124,6 +125,15 @@ func (a *App) command() *cobra.Command {
 			return err
 		}
 		fmt.Fprintln(a.Out, "Credential found · not checked online")
+		if a.Credentials.Env(sidebarVariable) != "" {
+			fmt.Fprintln(a.Out, "Favorites · environment (MCP)")
+		} else if auth, e := a.getSidebar(a.client.SidebarKey()); e != nil {
+			return e
+		} else if auth.Access != "" {
+			fmt.Fprintln(a.Out, "Favorites · OAuth connected (not checked online)")
+		} else {
+			fmt.Fprintln(a.Out, "Favorites · local snapshot · run x_notion login-favorites")
+		}
 		return nil
 	})
 	var limit int
@@ -182,7 +192,8 @@ func (a *App) command() *cobra.Command {
 	})
 	add("refresh", "Repeat the last read or search without cache", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
 		if a.last == nil {
-			return errors.New("read or search first")
+			opt.fresh = true
+			return a.move(cmd.Context(), "/", opt)
 		}
 		opt.fresh = true
 		return a.display(cmd.Context(), *a.last, opt)

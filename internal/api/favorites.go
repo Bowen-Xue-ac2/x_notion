@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 )
 
 // Keep a different local sidebar per REST connection, without storing its token.
@@ -53,47 +52,48 @@ func ParseFavorites(data []byte) (Results, error) {
 
 // Only the separately authorized MCP connection can read a personal sidebar.
 // No REST token is forwarded to the MCP endpoint.
-func (c *Client) LiveFavorites(ctx context.Context, access, cursor string, fresh bool) (Results, error) {
+func (c *Client) LiveFavorites(ctx context.Context, access, cursor string) (Results, error) {
 	if access == "" {
 		return Results{}, errors.New("missing Notion MCP access token")
 	}
-	return c.searches.get(fmt.Sprintf("favorites:%x:%s", sha256.Sum256([]byte(access)), cursor), fresh, 20*time.Second, func() (Results, error) {
-		const version = "2026-07-28"
-		const name = "notion-list-pages"
-		args := map[string]any{"source": "favorites", "limit": 200}
-		if cursor != "" {
-			args["cursor"] = cursor
-		}
-		meta := map[string]any{"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": map[string]any{}, "io.modelcontextprotocol/clientInfo": map[string]string{"name": "x_notion", "version": "0.3.0"}}
-		payload, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args, "_meta": meta}})
-		req, err := http.NewRequestWithContext(ctx, "POST", "https://mcp.notion.com/mcp", bytes.NewReader(payload))
-		if err != nil {
-			return Results{}, err
-		}
-		req.Header.Set("Authorization", "Bearer "+access)
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "application/json, text/event-stream")
-		req.Header.Set("MCP-Protocol-Version", version)
-		req.Header.Set("Mcp-Method", "tools/call")
-		req.Header.Set("Mcp-Name", name)
-		resp, err := c.http.Do(req)
-		if err != nil {
-			return Results{}, errors.New("could not reach Notion MCP")
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode != 200 {
-			return Results{}, fmt.Errorf("Notion MCP HTTP %d; check the MCP connection", resp.StatusCode)
-		}
-		data, err := mcpResult(resp.Body, strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream"))
-		if err != nil {
-			return Results{}, err
-		}
-		result, err := ParseFavorites(data)
-		if cursor != "" && cursor == result.Next {
-			return Results{}, errors.New("repeated favorites cursor")
-		}
-		return result, err
-	})
+	const version = "2026-07-28"
+	const name = "notion-list-pages"
+	args := map[string]any{"source": "favorites", "limit": 200}
+	if cursor != "" {
+		args["cursor"] = cursor
+	}
+	meta := map[string]any{"io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": map[string]any{}, "io.modelcontextprotocol/clientInfo": map[string]string{"name": "x_notion", "version": "0.5.0"}}
+	payload, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": name, "arguments": args, "_meta": meta}})
+	req, err := http.NewRequestWithContext(ctx, "POST", sidebarEndpoint, bytes.NewReader(payload))
+	if err != nil {
+		return Results{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+access)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json, text/event-stream")
+	req.Header.Set("MCP-Protocol-Version", version)
+	req.Header.Set("Mcp-Method", "tools/call")
+	req.Header.Set("Mcp-Name", name)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return Results{}, errors.New("could not reach Notion MCP")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return Results{}, ErrSidebarAuth
+	}
+	if resp.StatusCode != 200 {
+		return Results{}, fmt.Errorf("Notion MCP HTTP %d; check the MCP connection", resp.StatusCode)
+	}
+	data, err := mcpResult(resp.Body, strings.HasPrefix(resp.Header.Get("Content-Type"), "text/event-stream"))
+	if err != nil {
+		return Results{}, err
+	}
+	result, err := ParseFavorites(data)
+	if cursor != "" && cursor == result.Next {
+		return Results{}, errors.New("repeated favorites cursor")
+	}
+	return result, err
 }
 
 func mcpResult(body io.Reader, stream bool) ([]byte, error) {

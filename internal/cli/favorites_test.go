@@ -15,6 +15,7 @@ func TestSavedFavorites(t *testing.T) {
 		out.Reset()
 		a := New(console.Streams{In: strings.NewReader(input), Out: &out, Err: &out})
 		a.FavoritesDir = dir
+		a.Credentials.Get = nil
 		a.Credentials.Env = func(key string) string {
 			if key == variable {
 				return token
@@ -27,7 +28,7 @@ func TestSavedFavorites(t *testing.T) {
 		return out.String()
 	}
 	run("first", data, "import-favorites")
-	for _, op := range []string{"home", "ls", "fav", "library"} {
+	for _, op := range []string{"home", "ls", "fav", "library", "lib"} {
 		got := run("first", "", op)
 		if !strings.Contains(got, "★ Favorites") || strings.Index(got, "Zed") < 0 || strings.Index(got, "Zed") > strings.Index(got, "Ada") {
 			t.Fatal(got)

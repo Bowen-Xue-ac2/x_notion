@@ -24,16 +24,16 @@ func TestLiveSidebarOrderAndIsolation(t *testing.T) {
 		res.Header.Set("Content-Type", "text/event-stream")
 		return res, nil
 	}))
-	for _, fresh := range []bool{false, false, true} {
-		p, err := c.LiveFavorites(t.Context(), "sidebar", "", fresh)
+	for range 3 {
+		p, err := c.LiveFavorites(t.Context(), "sidebar", "")
 		if err != nil || len(p.Items) != 2 || p.Items[0].Title != "Z" || p.Items[1].Title != "A" || p.Next != "again" {
 			t.Fatal(p, err)
 		}
 	}
-	if calls != 2 {
+	if calls != 3 {
 		t.Fatal(calls)
 	}
-	if _, err := c.LiveFavorites(t.Context(), "sidebar", "again", false); err == nil {
+	if _, err := c.LiveFavorites(t.Context(), "sidebar", "again"); err == nil {
 		t.Fatal("accepted repeated cursor")
 	}
 }
