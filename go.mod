@@ -32,7 +32,7 @@ require (
 )
 
 require (
-	github.com/Bowen-Xue-ac2/x_work v0.0.0-20261224130538-1191d31e94cf
+	github.com/Bowen-Xue-ac2/x_work v0.0.0-20261225011507-3cf6edcf6d48
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect

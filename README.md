@@ -73,7 +73,9 @@ For scripts run `x_notion library --json` or `x_notion ls PAGE_ID --json`. Use `
 
 ## Vim
 
-Press `i` to insert text and `Esc` to return to normal mode. Use `:wq` then Enter to review the proposed edit in the CLI. Only `y` submits it unless you explicitly passed `--apply`. Use `:q!` to discard unsaved changes. The built-in Vim command disables swap files, backups and persistent undo. It looks for Vim or Neovim on PATH, then the Vim bundled with Git for Windows.
+Press `i` to insert text and `Esc` to return to normal mode. `:w` writes the local working file. `:wq` saves, exits and syncs directly to Notion. `:q!` discards changes made since the last write. Use `vim N --local` to keep changes on this device. Vim or Neovim on PATH takes precedence over Git for Windows Vim.
+
+`Updated · Notion` indicates a matching receipt. If the page changed during editing, synchronization stops and the draft stays local. `drafts` lists versions. `recover ID` reads a copy, `recover ID --vim` resumes editing and `recover ID --apply` checks the page before syncing. `drafts before ID` shows the original. `drafts export ID saved.md` writes a new file. Use `x_work drafts` if the original connection is unavailable.
 
 ## Connect
 
@@ -97,7 +99,7 @@ At the interactive prompt, enter a page with `cd 1`, run `mkdir Project notes`, 
 
 - `search` matches page titles. `next` follows the last search cursor. Use `--cursor` between one-shot searches. Result numbers refer to the last search page in this session. Page IDs and URLs also work.
 - `read` prints Markdown. `--json` includes truncation and unknown block metadata. Search results are cached in memory for 20 seconds and pages for 15 seconds. `refresh` repeats the last read or search with a fresh request. The cache ends with the process.
-- `edit [PAGE]` opens a temporary UTF-8 file in `VISUAL`, `EDITOR` or Vim. Use `vim` to bypass those overrides. Use a blocking editor such as `code --wait`. Save and close the editor, review the changed range, then confirm. The temporary file is removed on normal return.
+- `edit [PAGE]` opens a UTF-8 working file in `VISUAL`, `EDITOR` or Vim. Use a blocking editor such as `code --wait`. Closing it submits saved edits unless you chose `--local`. A local checkpoint is stored before the working file is removed. `edit PAGE OLD NEW` still previews the replacement unless you specify `--apply`.
 - `edit PAGE OLD NEW` previews a unique replacement. Add `--apply` to submit. Incomplete pages, ambiguous matches and whole-page erasure are refused. Before writing, the client rereads the page and stops if the content changed. This check cannot prevent another edit between the final read and the update. Inspect the page after warnings or a timeout. Writes are never retried automatically.
 
 The client uses [Notion Markdown v2](https://developers.notion.com/guides/data-apis/working-with-markdown-content) with `Notion-Version: 2026-12-01`. It sends an exact `update_content` replacement, or `insert_content` for an empty page. Reading a pasted URL extracts its ID locally. Only the Notion REST API receives the REST token.

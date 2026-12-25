@@ -40,18 +40,20 @@ func TestCredentialFreeHelpAndValidation(t *testing.T) {
 	}
 }
 
-func TestEditorConfirmation(t *testing.T) {
+func TestEditorSavesOnExit(t *testing.T) {
 	var out bytes.Buffer
-	a := New(console.Streams{In: strings.NewReader("n\ny\n"), Out: &out, Err: &out, TTY: true})
+	input := strings.NewReader("n\n")
+	a := New(console.Streams{In: input, Out: &out, Err: &out, TTY: true})
+	a.store.Dir = t.TempDir()
 	a.Editor = func(body string) (string, error) { return strings.Replace(body, "draft", "new", 1), nil }
 	if err := a.Execute(t.Context(), []string{"--demo", "search"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Execute(t.Context(), []string{"edit", "1"}); err != nil || strings.Contains(out.String(), "Updated") {
-		t.Fatal("ignored cancel")
+	if err := a.Execute(t.Context(), []string{"edit", "1"}); err != nil || !strings.Contains(out.String(), "Updated") || input.Len() != 2 {
+		t.Fatal("editor should sync without another prompt", out.String(), err)
 	}
-	a.In = strings.NewReader("y\n")
-	if err := a.Execute(t.Context(), []string{"edit", "1"}); err != nil || !strings.Contains(out.String(), "Updated") {
-		t.Fatal(err)
+	entries, err := a.store.List("notion", "")
+	if err != nil || len(entries) != 1 || entries[0].State != "synced" {
+		t.Fatal("missing local history")
 	}
 }

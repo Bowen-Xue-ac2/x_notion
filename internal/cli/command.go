@@ -12,6 +12,7 @@ import (
 
 	"github.com/Bowen-Xue-ac2/x_notion/internal/api"
 	"github.com/Bowen-Xue-ac2/x_notion/internal/console"
+	"github.com/Bowen-Xue-ac2/x_work/drafts"
 	"github.com/spf13/cobra"
 )
 
@@ -21,6 +22,8 @@ type App struct {
 	Transport               http.RoundTripper
 	FavoritesDir            string
 	Editor                  func(string) (string, error)
+	checkpoint              *drafts.Entry
+	store                   drafts.Store
 	client                  *api.Client
 	demo, loop, sidebarLive bool
 	navigation
@@ -111,6 +114,7 @@ func (a *App) command() *cobra.Command {
 		return cmd
 	}
 	a.addSidebarLogin(root)
+	a.recoveryCommands(root)
 	add("import-favorites", "Save a complete sidebar favorites export from stdin", cobra.NoArgs, a.importFavorites)
 	add("login", "Verify and save a token in the OS credential store", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
 		if a.demo {
@@ -173,9 +177,9 @@ func (a *App) command() *cobra.Command {
 		max       int
 	}{
 		{"edit [PAGE [OLD NEW]]", "Edit the note, or preview an exact replacement", 3},
-		{"vim [PAGE]", "Open the current note or a listed page in Vim", 1},
+		{"vim [PAGE]", "Vim · :wq saves locally then syncs to Notion · --local to keep a draft", 1},
 	} {
-		var apply bool
+		var apply, local bool
 		edit := add(spec.use, spec.desc, cobra.MaximumNArgs(spec.max), func(cmd *cobra.Command, args []string) error {
 			if len(args) == 2 {
 				return errors.New("provide both OLD and NEW, or neither")
@@ -191,9 +195,13 @@ func (a *App) command() *cobra.Command {
 			if len(args) > 1 {
 				replacement = args[1:]
 			}
-			return a.update(cmd.Context(), id, replacement, apply, opt.json, cmd.Name() == "vim")
+			if local && (apply || len(replacement) > 0) {
+				return errors.New("--local is for interactive drafts only")
+			}
+			return a.update(cmd.Context(), id, replacement, apply, opt.json, cmd.Name() == "vim", local)
 		})
 		edit.Flags().BoolVar(&apply, "apply", false, "submit the change after rechecking the page")
+		edit.Flags().BoolVar(&local, "local", false, "keep this edit on this computer")
 	}
 	add("next", "Get the next page of the most recent list", cobra.NoArgs, func(cmd *cobra.Command, _ []string) error {
 		if a.listing == nil || a.listing.next == "" {
